@@ -1,157 +1,100 @@
 /**
  * DevLog Dark — Tistory Skin Script
- * Dark/Light mode toggle + Mobile sidebar + Visitor bar
+ * Dark/Light mode toggle, Mobile sidebar, Visitor chart, TOC, Shortcuts, Cat follower
  */
 
-(function () {
+(() => {
   'use strict';
+
+  const html = document.documentElement;
 
   // ===== Canonical URL =====
   if (!document.querySelector('link[rel="canonical"]')) {
-    var link = document.createElement('link');
+    const link = document.createElement('link');
     link.rel = 'canonical';
-    link.href = window.location.origin + window.location.pathname;
+    link.href = location.origin + location.pathname;
     document.head.appendChild(link);
   }
 
-  // ===== Dark / Light Mode Toggle =====
-  var STORAGE_KEY = 'devlog-theme';
-  var html = document.documentElement;
-  var toggleBtn = document.getElementById('themeToggle');
-
-  function getStoredTheme() {
-    try {
-      return localStorage.getItem(STORAGE_KEY);
-    } catch (e) {
-      return null;
-    }
-  }
-
-  function setTheme(theme) {
-    html.setAttribute('data-theme', theme);
-    try {
-      localStorage.setItem(STORAGE_KEY, theme);
-    } catch (e) {}
-  }
-
-  // Initialize theme: 1) localStorage → 2) OS 감지 → 3) dark 기본
-  var stored = getStoredTheme();
-  if (stored === 'light' || stored === 'dark') {
-    setTheme(stored);
-  } else {
-    var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-    setTheme(prefersDark ? 'dark' : 'light');
-  }
-
-  if (toggleBtn) {
-    toggleBtn.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); this.click(); }
-    });
-    toggleBtn.addEventListener('click', function () {
-      var current = html.getAttribute('data-theme');
-      setTheme(current === 'dark' ? 'light' : 'dark');
-    });
-  }
-
-  // ===== Mobile Sidebar Toggle =====
-  var sidebarToggle = document.getElementById('mobileSidebarToggle');
-  var sidebarLeft = document.querySelector('.sidebar-left');
-  var overlay = document.getElementById('mobileOverlay');
-
-  function openSidebar() {
-    if (sidebarLeft) sidebarLeft.classList.add('open');
-    if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'true');
-    if (overlay) overlay.classList.add('active');
-    if (sidebarToggle) {
-      sidebarToggle.innerHTML = '<i class="fa-solid fa-xmark"></i>';
-    }
-  }
-
-  function closeSidebar() {
-    if (sidebarLeft) sidebarLeft.classList.remove('open');
-    if (sidebarToggle) sidebarToggle.setAttribute('aria-expanded', 'false');
-    if (overlay) overlay.classList.remove('active');
-    if (sidebarToggle) {
-      sidebarToggle.innerHTML = '<i class="fa-solid fa-bars"></i>';
-    }
-  }
-
-  if (sidebarToggle) {
-    sidebarToggle.addEventListener('click', function () {
-      var isOpen = sidebarLeft && sidebarLeft.classList.contains('open');
-      if (isOpen) {
-        closeSidebar();
-      } else {
-        openSidebar();
-      }
-    });
-  }
-
-  if (overlay) {
-    overlay.addEventListener('click', closeSidebar);
-  }
-
-  // ===== Sidebar link click auto-close =====
-  if (sidebarLeft) {
-    sidebarLeft.addEventListener('click', function(e) {
-      if (e.target.closest('a')) {
-        closeSidebar();
-      }
-    });
-  }
-
   // ===== Visitor Chart — Custom Chart.js (using Tistory's chartData) =====
+  let visitorChart = null;
+
+  function getChartColors() {
+    const cs = getComputedStyle(html);
+    const accent = cs.getPropertyValue('--accent').trim() || '#7c3aed';
+    const accentLt = cs.getPropertyValue('--accent-light').trim() || '#a78bfa';
+    const fillAbove = accentLt.includes('rgb')
+      ? accentLt.replace(')', ',0.15)').replace('rgb', 'rgba')
+      : `${accent}1A`;
+    return {
+      accent,
+      accentLt,
+      fillAbove,
+      textMuted: cs.getPropertyValue('--text-muted').trim() || '#6b7280',
+      borderLight: cs.getPropertyValue('--border-light').trim() || '#2d333b',
+      bgCard: cs.getPropertyValue('--bg-card').trim() || '#1c2333',
+    };
+  }
+
+  function updateVisitorChartTheme() {
+    if (!visitorChart) return;
+    const c = getChartColors();
+    const ds = visitorChart.data.datasets[0];
+    ds.borderColor = c.accentLt;
+    ds.pointBackgroundColor = c.accent;
+    ds.pointBorderColor = c.accentLt;
+    ds.pointHoverBackgroundColor = c.accent;
+    ds.pointHoverBorderColor = c.accentLt;
+    ds.fill.above = c.fillAbove;
+
+    const { scales, plugins } = visitorChart.options;
+    scales.y.grid.color = c.borderLight;
+    scales.y.ticks.color = c.textMuted;
+    scales.x.ticks.color = c.textMuted;
+    plugins.tooltip.backgroundColor = c.bgCard;
+    plugins.tooltip.titleColor = c.textMuted;
+    plugins.tooltip.bodyColor = c.accentLt;
+    plugins.tooltip.borderColor = c.borderLight;
+
+    visitorChart.update('none');
+  }
+
   function createVisitorChart() {
-    var canvas = document.getElementById('visitorChartCustom');
-    if (!canvas || typeof Chart === 'undefined') return false;
-    var data = window.chartData;
-    if (!data || !data.length) return false;
+    const canvas = document.getElementById('visitorChartCustom');
+    const data = window.chartData;
+    if (!canvas || typeof Chart === 'undefined' || !data?.length) return false;
 
-    var cs = getComputedStyle(document.documentElement);
-    var accent = cs.getPropertyValue('--accent').trim() || '#7c3aed';
-    var accentLt = cs.getPropertyValue('--accent-light').trim() || '#a78bfa';
-    var textMuted = cs.getPropertyValue('--text-muted').trim() || '#6b7280';
-    var borderLight = cs.getPropertyValue('--border-light').trim() || '#2d333b';
-    var bgCard = cs.getPropertyValue('--bg-card').trim() || '#1c2333';
-
-    var counts = data.map(function (d) { return d.count; });
-
-    // 첫 번째와 월 변경 지점에 월/일 표시
-    var prevMon = -1;
-    var xLabels = data.map(function (d, i) {
-      var dt = new Date(d.timestamp);
-      var mon = dt.getMonth() + 1;
-      var day = dt.getDate();
-      if (i === 0 || mon !== prevMon) { prevMon = mon; return mon + '/' + day; }
+    const c = getChartColors();
+    let prevMon = -1;
+    const xLabels = data.map((d, i) => {
+      const dt = new Date(d.timestamp);
+      const mon = dt.getMonth() + 1;
+      const day = dt.getDate();
+      const label = i === 0 || mon !== prevMon ? `${mon}/${day}` : `${day}`;
       prevMon = mon;
-      return '' + day;
+      return label;
     });
 
-    new Chart(canvas, {
+    visitorChart = new Chart(canvas, {
       type: 'line',
       data: {
         labels: xLabels,
         datasets: [{
-          data: counts,
-          borderColor: accentLt,
+          data: data.map((d) => d.count),
+          borderColor: c.accentLt,
           borderWidth: 2,
           pointStyle: 'circle',
           pointRadius: 3,
-          pointBackgroundColor: accent,
-          pointBorderColor: accentLt,
+          pointBackgroundColor: c.accent,
+          pointBorderColor: c.accentLt,
           pointBorderWidth: 2,
           pointHoverRadius: 4,
           pointHoverBorderWidth: 2,
-          pointHoverBackgroundColor: accent,
-          pointHoverBorderColor: accentLt,
-          fill: {
-            target: 'origin',
-            above: accentLt.indexOf('rgb') >= 0
-              ? accentLt.replace(')', ',0.15)').replace('rgb', 'rgba')
-              : accent + '1A'
-          },
-          tension: 0.3
-        }]
+          pointHoverBackgroundColor: c.accent,
+          pointHoverBorderColor: c.accentLt,
+          fill: { target: 'origin', above: c.fillAbove },
+          tension: 0.3,
+        }],
       },
       options: {
         maintainAspectRatio: false,
@@ -161,59 +104,84 @@
           y: {
             beginAtZero: true,
             border: { display: false },
-            grid: { color: borderLight },
-            ticks: {
-              color: textMuted,
-              font: { size: 9 },
-              precision: 0,
-              maxTicksLimit: 4
-            }
+            grid: { color: c.borderLight },
+            ticks: { color: c.textMuted, font: { size: 9 }, precision: 0, maxTicksLimit: 4 },
           },
           x: {
             grid: { display: false },
             border: { display: false },
-            ticks: {
-              color: textMuted,
-              font: { size: 9 }
-            }
-          }
+            ticks: { color: c.textMuted, font: { size: 9 } },
+          },
         },
         layout: { padding: { left: 2, right: 6, bottom: 0, top: 4 } },
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: bgCard,
-            titleColor: textMuted,
-            bodyColor: accentLt,
-            borderColor: borderLight,
+            backgroundColor: c.bgCard,
+            titleColor: c.textMuted,
+            bodyColor: c.accentLt,
+            borderColor: c.borderLight,
             borderWidth: 1,
             titleFont: { size: 10 },
             bodyFont: { size: 12, weight: '600' },
             padding: 8,
             displayColors: false,
             callbacks: {
-              title: function (ctx) { return ctx[0].label; },
-              label: function (ctx) { return ctx.parsed.y + ' visitors'; }
-            }
-          }
-        }
-      }
+              title: (ctx) => ctx[0].label,
+              label: (ctx) => `${ctx.parsed.y} visitors`,
+            },
+          },
+        },
+      },
     });
     return true;
   }
 
-  // Chart.js 로딩 대기 후 생성 (최대 5초)
-  var chartAttempts = 0;
-  var chartTimer = setInterval(function () {
-    chartAttempts++;
-    if (createVisitorChart() || chartAttempts > 20) {
-      clearInterval(chartTimer);
-    }
+  let chartAttempts = 0;
+  const chartTimer = setInterval(() => {
+    if (createVisitorChart() || ++chartAttempts > 20) clearInterval(chartTimer);
   }, 250);
 
+  // ===== Dark / Light Mode Toggle (initial theme set in <head>) =====
+  const STORAGE_KEY = 'devlog-theme';
+  const toggleBtn = document.getElementById('themeToggle');
+
+  function setTheme(theme) {
+    html.setAttribute('data-theme', theme);
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {}
+    updateVisitorChartTheme();
+  }
+
+  toggleBtn?.addEventListener('click', () => {
+    setTheme(html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+
+  // ===== Mobile Sidebar Toggle =====
+  const sidebarToggle = document.getElementById('mobileSidebarToggle');
+  const sidebarLeft = document.querySelector('.sidebar-left');
+  const overlay = document.getElementById('mobileOverlay');
+
+  function setSidebarOpen(open) {
+    sidebarLeft?.classList.toggle('open', open);
+    overlay?.classList.toggle('active', open);
+    if (sidebarToggle) {
+      sidebarToggle.setAttribute('aria-expanded', String(open));
+      sidebarToggle.innerHTML = `<i class="fa-solid ${open ? 'fa-xmark' : 'fa-bars'}"></i>`;
+    }
+  }
+
+  sidebarToggle?.addEventListener('click', () => {
+    setSidebarOpen(!sidebarLeft?.classList.contains('open'));
+  });
+  overlay?.addEventListener('click', () => setSidebarOpen(false));
+  sidebarLeft?.addEventListener('click', (e) => {
+    if (e.target.closest('a')) setSidebarOpen(false);
+  });
+
   // ===== Profile Links — auto icon mapping =====
-  var profileLinks = document.querySelectorAll('.profile-links a');
-  var iconMap = {
+  const iconMap = {
     newpost: 'fa-solid fa-pen-to-square',
     manage: 'fa-solid fa-gear',
     linkedin: 'fa-brands fa-linkedin-in',
@@ -224,394 +192,308 @@
     youtube: 'fa-brands fa-youtube',
     tistory: 'fa-solid fa-blog',
     mail: 'fa-solid fa-envelope',
-    email: 'fa-solid fa-envelope'
+    email: 'fa-solid fa-envelope',
   };
-  for (var pi = 0; pi < profileLinks.length; pi++) {
-    var pLink = profileLinks[pi];
-    var href = (pLink.href || '').toLowerCase();
-    var title = (pLink.title || pLink.textContent || '').toLowerCase();
-    var matched = false;
-    for (var key in iconMap) {
-      if (href.indexOf(key) !== -1 || title.indexOf(key) !== -1) {
-        pLink.innerHTML = '<i class="' + iconMap[key] + '"></i>';
-        matched = true;
-        break;
-      }
-    }
-    if (!matched) {
-      pLink.innerHTML = '<i class="fa-solid fa-link"></i>';
-    }
-  }
+  const iconEntries = Object.entries(iconMap);
 
-  // ===== Smooth scroll for anchor links =====
-  document.addEventListener('click', function (e) {
-    var target = e.target.closest('a[href^="#"]');
-    if (!target) return;
-    var id = target.getAttribute('href').slice(1);
-    var el = document.getElementById(id);
-    if (el) {
-      e.preventDefault();
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  document.querySelectorAll('.profile-links a').forEach((link) => {
+    const href = (link.href || '').toLowerCase();
+    const title = (link.title || link.textContent || '').toLowerCase();
+    const found = iconEntries.find(([k]) => href.includes(k) || title.includes(k));
+    link.innerHTML = `<i class="${found ? found[1] : 'fa-solid fa-link'}"></i>`;
   });
 
   // ===== Scroll Buttons (Top / Bottom) =====
-  var scrollBtns = document.getElementById('scrollButtons');
-  var topBtn = document.getElementById('backToTop');
-  var bottomBtn = document.getElementById('backToBottom');
-  if (scrollBtns) {
-    if (topBtn) {
-      topBtn.addEventListener('click', function () {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      });
-    }
-    if (bottomBtn) {
-      bottomBtn.addEventListener('click', function () {
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
-      });
-    }
-  }
+  document.getElementById('backToTop')?.addEventListener('click', () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+  document.getElementById('backToBottom')?.addEventListener('click', () => {
+    window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  });
 
   // ===== Post Manage Dropdown =====
-  var manageBtn = document.getElementById('postManageBtn');
-  var manageMenu = document.getElementById('postManageMenu');
-  var editLink = document.getElementById('postEditLink');
+  const manageBtn = document.getElementById('postManageBtn');
+  const manageMenu = document.getElementById('postManageMenu');
+
+  function closeManageMenu() {
+    if (!manageMenu || !manageBtn) return;
+    manageMenu.classList.remove('open');
+    manageBtn.setAttribute('aria-expanded', 'false');
+  }
 
   if (manageBtn && manageMenu) {
-    // Get entry ID from Tistory's config
-    var entryInfo = window.T && window.T.entryInfo;
-    var entryId = entryInfo ? entryInfo.entryId : null;
-    var blogUrl = window.TistoryBlog ? window.TistoryBlog.url : '';
-    var isOwner = window.T && window.T.config && window.T.config.ROLE === 'owner';
+    const entryId = window.T?.entryInfo?.entryId ?? null;
+    const blogUrl = window.TistoryBlog?.url || '';
+    const isOwner = window.T?.config?.ROLE === 'owner';
 
     if (isOwner && entryId) {
-      if (editLink) editLink.href = blogUrl + '/manage/newpost/' + entryId + '?type=post';
+      const editLink = document.getElementById('postEditLink');
+      if (editLink) editLink.href = `${blogUrl}/manage/newpost/${entryId}?type=post`;
 
-      var privateLink = document.getElementById('postPrivateLink');
-      if (privateLink) {
-        privateLink.addEventListener('click', function (e) {
-          e.preventDefault();
-          if (confirm('이 글을 비공개로 변경하시겠습니까?')) {
-            var xhr = new XMLHttpRequest();
-            xhr.open('POST', blogUrl + '/manage/post/visibility.json', true);
-            xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-            xhr.onload = function () { location.reload(); };
-            xhr.send('entryId=' + entryId + '&visibility=0');
-          }
-        });
-      }
+      document.getElementById('postPrivateLink')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!confirm('이 글을 비공개로 변경하시겠습니까?')) return;
+        fetch(`${blogUrl}/manage/post/visibility.json`, {
+          method: 'POST',
+          body: new URLSearchParams({ entryId: String(entryId), visibility: '0' }),
+        }).then(() => location.reload());
+      });
 
-      var deleteLink = document.getElementById('postDeleteLink');
-      if (deleteLink) {
-        deleteLink.addEventListener('click', function (e) {
-          e.preventDefault();
-          if (confirm('이 글을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) {
-            window.location.href = blogUrl + '/manage/post/delete/' + entryId;
-          }
-        });
-      }
+      document.getElementById('postDeleteLink')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (confirm('이 글을 삭제하시겠습니까? 이 작업은 되돌릴 수 없습니다.')) {
+          location.href = `${blogUrl}/manage/post/delete/${entryId}`;
+        }
+      });
 
-      manageBtn.addEventListener('click', function (e) {
+      manageBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        manageMenu.classList.toggle('open');
-        manageBtn.setAttribute('aria-expanded', manageMenu.classList.contains('open'));
+        const isOpen = manageMenu.classList.toggle('open');
+        manageBtn.setAttribute('aria-expanded', String(isOpen));
       });
 
-      document.addEventListener('click', function () {
-        manageMenu.classList.remove('open');
-      });
+      document.addEventListener('click', closeManageMenu);
     } else {
-      // Hide manage button for non-owners
-      var postManage = document.getElementById('postManage');
+      const postManage = document.getElementById('postManage');
       if (postManage) postManage.style.display = 'none';
     }
   }
 
   // ===== Single Post Body (shared ref) =====
-  var singleBody = document.querySelector('.post-single .post-body');
+  const singleBody = document.querySelector('.post-single .post-body');
 
   // ===== Reading Progress Bar (single post only) =====
-  var progressBar = document.getElementById('readingProgress');
-  var progressWrap = progressBar && progressBar.parentElement;
-  var headerEl = document.querySelector('.header');
-  if (progressWrap && headerEl) {
-    function syncProgressTop() {
-      progressWrap.style.top = headerEl.offsetHeight + 'px';
-    }
-    syncProgressTop();
-    var _resizeTimer1;
-    window.addEventListener('resize', function () {
-      clearTimeout(_resizeTimer1); _resizeTimer1 = setTimeout(syncProgressTop, 100);
-    });
-  }
+  const progressBar = document.getElementById('readingProgress');
   if (progressBar && singleBody) {
-    window.addEventListener('scroll', function () {
-      var rect = singleBody.getBoundingClientRect();
-      var total = singleBody.scrollHeight;
-      var scrolled = -rect.top + window.innerHeight * 0.3;
-      var pct = Math.min(Math.max(scrolled / total * 100, 0), 100);
-      progressBar.style.width = pct + '%';
+    window.addEventListener('scroll', () => {
+      const rect = singleBody.getBoundingClientRect();
+      const scrolled = -rect.top + window.innerHeight * 0.3;
+      const pct = Math.min(Math.max((scrolled / singleBody.scrollHeight) * 100, 0), 100);
+      progressBar.style.width = `${pct}%`;
     }, { passive: true });
   }
 
   // ===== Code Block Copy Button =====
-  var codeBlocks = document.querySelectorAll('.post-body pre');
-  for (var i = 0; i < codeBlocks.length; i++) {
-    (function (pre) {
-      var btn = document.createElement('button');
-      btn.className = 'code-copy-btn';
-      btn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy';
-      btn.addEventListener('click', function () {
-        var code = pre.querySelector('code') || pre;
-        var text = code.textContent;
-        navigator.clipboard.writeText(text).then(function () {
-          btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
-          setTimeout(function () { btn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy'; }, 1500);
-        });
+  document.querySelectorAll('.post-body pre').forEach((pre) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'code-copy-btn';
+    btn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy';
+    btn.addEventListener('click', () => {
+      const text = (pre.querySelector('code') || pre).textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        btn.innerHTML = '<i class="fa-solid fa-check"></i> Copied!';
+        setTimeout(() => {
+          btn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy';
+        }, 1500);
       });
-      pre.style.position = 'relative';
-      pre.appendChild(btn);
-    })(codeBlocks[i]);
-  }
-
-  // ===== Post Card Full Click (list items) =====
-  var listCards = document.querySelectorAll('.post-list-item');
-  for (var lc = 0; lc < listCards.length; lc++) {
-    (function (card) {
-      card.addEventListener('click', function (e) {
-        if (e.target.closest('a')) return; // let actual links work normally
-        var link = card.querySelector('.post-title a');
-        if (link) link.click();
-      });
-    })(listCards[lc]);
-  }
+    });
+    pre.appendChild(btn);
+  });
 
   // ===== TOC Auto Generation + Floating =====
   if (singleBody) {
-    var tocContainer = document.getElementById('tocContainer');
-    var headings = singleBody.querySelectorAll('h2, h3');
+    const tocContainer = document.getElementById('tocContainer');
+    const headings = singleBody.querySelectorAll('h2, h3');
+
     if (tocContainer && headings.length >= 2) {
-      var tocHtml = '<strong class="toc-title">Table of Contents</strong><ol class="toc-list">';
-      for (var ti = 0; ti < headings.length; ti++) {
-        var h = headings[ti];
-        var id = 'toc-' + ti;
+      const tocTitle = document.createElement('strong');
+      tocTitle.className = 'toc-title';
+      tocTitle.textContent = 'Table of Contents';
+
+      const tocList = document.createElement('ol');
+      tocList.className = 'toc-list';
+
+      const tocItems = [];
+      headings.forEach((h, idx) => {
+        const id = `toc-${idx}`;
         h.id = id;
-        var cls = h.tagName === 'H3' ? ' class="toc-h3"' : '';
-        tocHtml += '<li' + cls + ' data-toc-id="' + id + '"><a href="#' + id + '">' + h.textContent + '</a></li>';
-      }
-      tocHtml += '</ol>';
-      tocContainer.innerHTML = tocHtml;
+        const li = document.createElement('li');
+        if (h.tagName === 'H3') li.className = 'toc-h3';
+        li.dataset.tocId = id;
+        const a = document.createElement('a');
+        a.href = `#${id}`;
+        a.textContent = h.textContent;
+        li.appendChild(a);
+        tocList.appendChild(li);
+        tocItems.push(li);
+      });
+
+      tocContainer.replaceChildren(tocTitle, tocList);
       tocContainer.classList.add('has-items');
 
-      // TOC trigger (화면 중앙 고정) + panel (사이드바 하단 기준)
-      var tocTrigger = document.getElementById('tocTrigger');
-      var postSingle = document.querySelector('.post-card.post-single');
-      var sidebarRight = document.querySelector('.sidebar-right');
-      var tocItems = tocContainer.querySelectorAll('.toc-list li');
-      var tocHideTimer = null;
+      const tocTrigger = document.getElementById('tocTrigger');
+      const postSingle = document.querySelector('.post-card.post-single');
+      let tocHideTimer = null;
 
       function positionToc() {
         if (!tocTrigger || !postSingle) return;
-        var contentRect = postSingle.getBoundingClientRect();
-        // 트리거 아이콘: 본문 우측 라인, 화면 세로 중앙
-        tocTrigger.style.left = (contentRect.right - 18) + 'px';
-
-        // 패널: 트리거 우측, 화면 세로 중앙 (CSS top:50% + translateY(-50%))
-        tocContainer.style.left = (contentRect.right + 20) + 'px';
+        const { right } = postSingle.getBoundingClientRect();
+        tocTrigger.style.left = `${right - 18}px`;
+        tocContainer.style.left = `${right + 20}px`;
       }
 
-      // 호버로 패널 열기/닫기
-      function showPanel() {
+      const showPanel = () => {
         clearTimeout(tocHideTimer);
         tocContainer.classList.add('toc-panel-open');
-      }
-      function hidePanel() {
-        tocHideTimer = setTimeout(function () {
-          tocContainer.classList.remove('toc-panel-open');
-        }, 200);
-      }
+      };
+      const hidePanel = () => {
+        tocHideTimer = setTimeout(() => tocContainer.classList.remove('toc-panel-open'), 200);
+      };
 
-      tocTrigger.addEventListener('mouseenter', showPanel);
-      tocTrigger.addEventListener('mouseleave', hidePanel);
+      tocTrigger?.addEventListener('mouseenter', showPanel);
+      tocTrigger?.addEventListener('mouseleave', hidePanel);
       tocContainer.addEventListener('mouseenter', showPanel);
       tocContainer.addEventListener('mouseleave', hidePanel);
 
       positionToc();
-      var _resizeTimer2;
-      window.addEventListener('resize', function () {
-        clearTimeout(_resizeTimer2); _resizeTimer2 = setTimeout(positionToc, 100);
+      let resizeTimer;
+      window.addEventListener('resize', () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(positionToc, 100);
       });
 
-      window.addEventListener('scroll', function () {
-        var bodyRect = singleBody.getBoundingClientRect();
+      window.addEventListener('scroll', () => {
+        const bodyRect = singleBody.getBoundingClientRect();
         if (tocTrigger) {
-          if (bodyRect.top < 200 && bodyRect.bottom > 300) {
-            tocTrigger.classList.add('toc-visible');
-            positionToc();
-          } else {
-            tocTrigger.classList.remove('toc-visible');
-            tocContainer.classList.remove('toc-panel-open');
-          }
+          const visible = bodyRect.top < 200 && bodyRect.bottom > 300;
+          tocTrigger.classList.toggle('toc-visible', visible);
+          if (!visible) tocContainer.classList.remove('toc-panel-open');
         }
 
-        // Highlight active heading
-        var activeIdx = -1;
-        for (var si = 0; si < headings.length; si++) {
-          if (headings[si].getBoundingClientRect().top <= 100) {
-            activeIdx = si;
-          }
-        }
-        for (var ai = 0; ai < tocItems.length; ai++) {
-          if (ai === activeIdx) {
-            tocItems[ai].classList.add('toc-active');
-          } else {
-            tocItems[ai].classList.remove('toc-active');
-          }
-        }
+        let activeIdx = -1;
+        headings.forEach((h, idx) => {
+          if (h.getBoundingClientRect().top <= 100) activeIdx = idx;
+        });
+        tocItems.forEach((li, idx) => li.classList.toggle('toc-active', idx === activeIdx));
       }, { passive: true });
     }
   }
 
   // ===== Font Size Controls =====
-  var fontInc = document.getElementById('fontIncrease');
-  var fontDec = document.getElementById('fontDecrease');
+  const fontInc = document.getElementById('fontIncrease');
+  const fontDec = document.getElementById('fontDecrease');
   if (fontInc && fontDec && singleBody) {
-    var currentSize = 15;
-    fontInc.addEventListener('click', function () {
-      if (currentSize < 22) { currentSize += 1; singleBody.style.fontSize = currentSize + 'px'; }
+    let currentSize = 15;
+    fontInc.addEventListener('click', () => {
+      if (currentSize < 22) singleBody.style.fontSize = `${++currentSize}px`;
     });
-    fontDec.addEventListener('click', function () {
-      if (currentSize > 12) { currentSize -= 1; singleBody.style.fontSize = currentSize + 'px'; }
+    fontDec.addEventListener('click', () => {
+      if (currentSize > 12) singleBody.style.fontSize = `${--currentSize}px`;
     });
   }
 
-
   // ===== 분류 전체보기 → 전체 글 =====
-  // 사이드바 카테고리 (innerHTML로 카운트 span 보존)
-  var catAllLink = document.querySelector('#category_0 a');
+  const catAllLink = document.querySelector('#category_0 a');
   if (catAllLink) {
     catAllLink.href = '/';
     catAllLink.innerHTML = catAllLink.innerHTML.replace('분류 전체보기', '전체 글');
   }
-  // 리스트 헤더 (/category 페이지)
-  var listTitle = document.querySelector('.list-title');
+  const listTitle = document.querySelector('.list-title');
   if (listTitle) {
-    var nodes = listTitle.childNodes;
-    for (var ni = 0; ni < nodes.length; ni++) {
-      if (nodes[ni].nodeType === 3 && nodes[ni].textContent.indexOf('분류 전체보기') !== -1) {
-        nodes[ni].textContent = nodes[ni].textContent.replace('분류 전체보기', '전체 글');
+    listTitle.childNodes.forEach((node) => {
+      if (node.nodeType === 3 && node.textContent.includes('분류 전체보기')) {
+        node.textContent = node.textContent.replace('분류 전체보기', '전체 글');
       }
-    }
+    });
   }
 
-  // ===== Keyboard Shortcuts =====
-  document.addEventListener('keydown', function (e) {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
-    if (e.key === '/' && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault();
-      var si = document.querySelector('.search-box input');
-      if (si) { si.focus(); si.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  // ===== Keyboard Shortcuts & Escape Handler =====
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if (sidebarLeft?.classList.contains('open')) setSidebarOpen(false);
+      if (manageMenu?.classList.contains('open')) closeManageMenu();
+      return;
     }
-    if (e.key === 't' && !e.ctrlKey && !e.metaKey) {
-      var tb = document.getElementById('themeToggle');
-      if (tb) tb.click();
+
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable) return;
+    if (e.ctrlKey || e.metaKey) return;
+
+    if (e.key === '/') {
+      e.preventDefault();
+      const si = document.querySelector('.search-box input');
+      if (si) {
+        si.focus();
+        si.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    } else if (e.key === 't') {
+      toggleBtn?.click();
     }
   });
 
   // ===== Share Buttons =====
-  var pageUrl = encodeURIComponent(window.location.href);
-  var pageTitle = encodeURIComponent(document.title);
+  const pageUrl = encodeURIComponent(location.href);
+  const pageTitle = encodeURIComponent(document.title);
 
-  var copyBtn = document.getElementById('shareCopyUrl');
-  if (copyBtn) {
-    copyBtn.addEventListener('click', function () {
-      navigator.clipboard.writeText(window.location.href).then(function () {
-        copyBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
-        setTimeout(function () { copyBtn.innerHTML = '<i class="fa-solid fa-link"></i>'; }, 1500);
-      });
+  const copyBtn = document.getElementById('shareCopyUrl');
+  copyBtn?.addEventListener('click', () => {
+    navigator.clipboard.writeText(location.href).then(() => {
+      copyBtn.innerHTML = '<i class="fa-solid fa-check"></i>';
+      setTimeout(() => { copyBtn.innerHTML = '<i class="fa-solid fa-link"></i>'; }, 1500);
     });
-  }
+  });
 
-  var twBtn = document.getElementById('shareTwitter');
-  if (twBtn) {
-    twBtn.href = 'https://twitter.com/intent/tweet?url=' + pageUrl + '&text=' + pageTitle;
-  }
+  const shareUrls = {
+    shareTwitter: `https://twitter.com/intent/tweet?url=${pageUrl}&text=${pageTitle}`,
+    shareFacebook: `https://www.facebook.com/sharer/sharer.php?u=${pageUrl}`,
+    shareLinkedin: `https://www.linkedin.com/sharing/share-offsite/?url=${pageUrl}`,
+    shareNaver: `https://blog.naver.com/openapi/share?url=${pageUrl}&title=${pageTitle}`,
+  };
+  Object.entries(shareUrls).forEach(([id, url]) => {
+    const el = document.getElementById(id);
+    if (el) el.href = url;
+  });
 
-  var fbBtn = document.getElementById('shareFacebook');
-  if (fbBtn) {
-    fbBtn.href = 'https://www.facebook.com/sharer/sharer.php?u=' + pageUrl;
-  }
-
-  var liBtn = document.getElementById('shareLinkedin');
-  if (liBtn) {
-    liBtn.href = 'https://www.linkedin.com/sharing/share-offsite/?url=' + pageUrl;
-  }
-
-  var kakaoBtn = document.getElementById('shareKakao');
-  if (kakaoBtn) {
-    kakaoBtn.addEventListener('click', function (e) {
-      e.preventDefault();
-      if (navigator.share) {
-        navigator.share({ title: document.title, url: window.location.href });
-      } else {
-        window.open('https://accounts.kakao.com/login?continue=https://sharer.kakao.com/talk/friends/picker/link?url=' + pageUrl, '_blank', 'width=600,height=500');
-      }
-    });
-  }
-
-  var naverBtn = document.getElementById('shareNaver');
-  if (naverBtn) {
-    naverBtn.href = 'https://blog.naver.com/openapi/share?url=' + pageUrl + '&title=' + pageTitle;
-  }
+  document.getElementById('shareKakao')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (navigator.share) {
+      navigator.share({ title: document.title, url: location.href });
+    } else {
+      window.open(
+        `https://accounts.kakao.com/login?continue=https://sharer.kakao.com/talk/friends/picker/link?url=${pageUrl}`,
+        '_blank',
+        'width=600,height=500'
+      );
+    }
+  });
 
   // ===== Badges: NEW first, HOT second (좌→우) =====
-  var badgeItems = document.querySelectorAll('.post-list-item');
-  var now = new Date();
-  for (var bi = 0; bi < badgeItems.length; bi++) {
-    var titleEl = badgeItems[bi].querySelector('.post-title');
-    if (!titleEl) continue;
+  const now = new Date();
+  document.querySelectorAll('.post-list-item').forEach((item) => {
+    const titleEl = item.querySelector('.post-title');
+    if (!titleEl) return;
 
-    var isNew = false;
-    var isHot = false;
+    let isNew = false;
+    let isHot = false;
 
-    // NEW 판별 (7일 이내)
-    var badgeMetas = badgeItems[bi].querySelectorAll('.post-meta-item');
-    for (var bmi = 0; bmi < badgeMetas.length; bmi++) {
-      if (badgeMetas[bmi].querySelector('.fa-calendar')) {
-        var dateText = badgeMetas[bmi].textContent.trim().replace(/\./g, '-').replace(/\s/g, '');
-        var parts = dateText.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+    item.querySelectorAll('.post-meta-item').forEach((meta) => {
+      if (meta.querySelector('.fa-calendar')) {
+        const parts = meta.textContent.trim().replace(/\./g, '-').replace(/\s/g, '').match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
         if (parts) {
-          var postDate = new Date(parts[1], parts[2] - 1, parts[3]);
-          var diffDays = (now - postDate) / (1000 * 60 * 60 * 24);
+          const diffDays = (now - new Date(parts[1], parts[2] - 1, parts[3])) / 86400000;
           if (diffDays <= 7 && diffDays >= 0) isNew = true;
         }
       }
-      // HOT 판별 (댓글 5개 이상)
-      if (badgeMetas[bmi].querySelector('.fa-comment')) {
-        var cnt = parseInt(badgeMetas[bmi].textContent.replace(/\D/g, ''), 10) || 0;
+      if (meta.querySelector('.fa-comment')) {
+        const cnt = parseInt(meta.textContent.replace(/\D/g, ''), 10) || 0;
         if (cnt >= 5) isHot = true;
       }
-    }
+    });
 
-    // NEW 먼저 추가
-    if (isNew) {
-      var nb = document.createElement('span');
-      nb.className = 'new-badge';
-      nb.textContent = 'NEW';
-      titleEl.appendChild(nb);
-    }
-    // HOT 그 다음 추가
-    if (isHot) {
-      var hb = document.createElement('span');
-      hb.className = 'hot-badge';
-      hb.textContent = 'HOT';
-      titleEl.appendChild(hb);
-    }
-  }
+    const appendBadge = (cls, text) => {
+      const span = document.createElement('span');
+      span.className = cls;
+      span.textContent = text;
+      titleEl.appendChild(span);
+    };
+    if (isNew) appendBadge('new-badge', 'NEW');
+    if (isHot) appendBadge('hot-badge', 'HOT');
+  });
 
   // ===== SVG Cat Character Follower =====
-  if (!('ontouchstart' in window)) {
-    var catEl = document.createElement('div');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!('ontouchstart' in window) && !reducedMotion) {
+    const catEl = document.createElement('div');
     catEl.className = 'svg-cat';
     catEl.innerHTML =
       '<svg viewBox="0 0 64 50" width="64" height="50" xmlns="http://www.w3.org/2000/svg">' +
@@ -660,62 +542,49 @@
         '<line x1="24" y1="23" x2="31" y2="23" stroke="#D4851C" stroke-width="0.7"/>' +
         '<text class="cat-zzz" x="28" y="6" font-size="7" font-weight="bold" fill="#F4A030" style="display:none">z</text>' +
       '</svg>';
+    catEl.style.display = 'none';
     document.body.appendChild(catEl);
 
-    var catSvg = catEl.querySelector('svg');
-    var eyesOpen = catEl.querySelector('.cat-eyes-open');
-    var eyesClosed = catEl.querySelector('.cat-eyes-closed');
-    var catZzz = catEl.querySelector('.cat-zzz');
-    var catTail = catEl.querySelector('.cat-tail');
-    var pupilL = catEl.querySelector('.cat-pupil-l');
-    var pupilR = catEl.querySelector('.cat-pupil-r');
-    var hlL = catEl.querySelector('.cat-highlight-l');
-    var hlR = catEl.querySelector('.cat-highlight-r');
+    const eyesOpen = catEl.querySelector('.cat-eyes-open');
+    const eyesClosed = catEl.querySelector('.cat-eyes-closed');
+    const catZzz = catEl.querySelector('.cat-zzz');
+    const catTail = catEl.querySelector('.cat-tail');
+    const pupilL = catEl.querySelector('.cat-pupil-l');
+    const pupilR = catEl.querySelector('.cat-pupil-r');
+    const hlL = catEl.querySelector('.cat-highlight-l');
+    const hlR = catEl.querySelector('.cat-highlight-r');
+    const legs = catEl.querySelectorAll('.cat-leg-fr, .cat-leg-bl');
+    const legs2 = catEl.querySelectorAll('.cat-leg-fl, .cat-leg-br');
 
-    var catX = -80, catY = -80, catTX = -80, catTY = -80;
-    var walkFrame = 0, walkTimer = 0, catIdle = false;
-    var catHasMoved = false;
-    var legs = catSvg.querySelectorAll('.cat-leg-fr, .cat-leg-bl');
-    var legs2 = catSvg.querySelectorAll('.cat-leg-fl, .cat-leg-br');
-
-    catEl.style.display = 'none';
-    document.addEventListener('mousemove', function (e) {
-      if (!catHasMoved) {
-        catHasMoved = true;
-        catX = e.clientX;
-        catY = e.clientY;
-        catEl.style.display = '';
-      }
-      catTX = e.clientX;
-      catTY = e.clientY;
-    });
+    let catX = -80, catY = -80, catTX = -80, catTY = -80;
+    let facing = 1;
+    let walkFrame = 0, walkTimer = 0;
+    let catHasMoved = false;
+    let catRafId = null;
 
     function animateSvgCat() {
       catX += (catTX - catX) * 0.07;
       catY += (catTY - catY) * 0.07;
-      catEl.style.left = catX + 'px';
-      catEl.style.top = catY + 'px';
 
-      var toMouse = catTX - catX;
-      if (toMouse < -2) catEl.style.transform = 'translate(8px, 8px) scaleX(1)';
-      else if (toMouse > 2) catEl.style.transform = 'translate(8px, 8px) scaleX(-1)';
+      const toMouse = catTX - catX;
+      if (toMouse < -2) facing = 1;
+      else if (toMouse > 2) facing = -1;
 
-      var dist = Math.abs(catTX - catX) + Math.abs(catTY - catY);
-      catIdle = dist < 2;
+      catEl.style.transform = `translate3d(${catX + 8}px, ${catY + 8}px, 0) scaleX(${facing})`;
 
-      eyesOpen.style.display = catIdle ? 'none' : '';
-      eyesClosed.style.display = catIdle ? '' : 'none';
-      catZzz.style.display = catIdle ? '' : 'none';
+      const dist = Math.abs(catTX - catX) + Math.abs(catTY - catY);
+      const isIdle = dist < 2;
 
-      // Pupils follow mouse
-      if (!catIdle) {
-        var rect = catEl.getBoundingClientRect();
-        var headCX = rect.left + 16, headCY = rect.top + 18;
-        var dx = catTX - headCX, dy = catTY - headCY;
-        var angle = Math.atan2(dy, dx);
-        var maxR = 1.2;
-        var px = Math.cos(angle) * maxR;
-        var py = Math.sin(angle) * maxR;
+      eyesOpen.style.display = isIdle ? 'none' : '';
+      eyesClosed.style.display = isIdle ? '' : 'none';
+      catZzz.style.display = isIdle ? '' : 'none';
+
+      if (!isIdle) {
+        const headCX = catX + 8 + (facing === 1 ? 16 : 48);
+        const headCY = catY + 8 + 18;
+        const angle = Math.atan2(catTY - headCY, (catTX - headCX) * facing);
+        const px = Math.cos(angle) * 1.2;
+        const py = Math.sin(angle) * 1.2;
         pupilL.setAttribute('cx', 11 + px);
         pupilL.setAttribute('cy', 18 + py);
         pupilR.setAttribute('cx', 21 + px);
@@ -728,16 +597,28 @@
 
       walkTimer++;
       if (walkTimer % 10 === 0) walkFrame = (walkFrame + 1) % 2;
-      var shift = catIdle ? 0 : (walkFrame === 0 ? -2 : 2);
-      legs.forEach(function (l) { l.setAttribute('y', 35 + shift); });
-      legs2.forEach(function (l) { l.setAttribute('y', 35 - shift); });
+      const shift = isIdle ? 0 : (walkFrame === 0 ? -2 : 2);
+      legs.forEach((l) => l.setAttribute('y', 35 + shift));
+      legs2.forEach((l) => l.setAttribute('y', 35 - shift));
+      catTail.setAttribute('d', `M54,22 Q62,${isIdle ? 14 : (walkFrame === 0 ? 6 : 14)} 58,6`);
 
-      var tailWag = catIdle ? 14 : (walkFrame === 0 ? 6 : 14);
-      catTail.setAttribute('d', 'M54,22 Q62,' + tailWag + ' 58,6');
-
-      requestAnimationFrame(animateSvgCat);
+      if (isIdle) {
+        catRafId = null;
+      } else {
+        catRafId = requestAnimationFrame(animateSvgCat);
+      }
     }
-    animateSvgCat();
-  }
 
+    document.addEventListener('mousemove', (e) => {
+      if (!catHasMoved) {
+        catHasMoved = true;
+        catX = e.clientX;
+        catY = e.clientY;
+        catEl.style.display = '';
+      }
+      catTX = e.clientX;
+      catTY = e.clientY;
+      if (!catRafId) catRafId = requestAnimationFrame(animateSvgCat);
+    });
+  }
 })();

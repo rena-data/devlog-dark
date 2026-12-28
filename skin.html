@@ -23,9 +23,7 @@
   <title>[##_page_title_##]</title>
   <link rel="alternate" type="application/rss+xml" title="[##_title_##]" href="[##_rss_url_##]">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="preload" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.min.css" as="style">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.min.css">
-  <link rel="preload" href="https://cdn.jsdelivr.net/gh/FortAwesome/Font-Awesome@6.4.0/css/all.min.css" as="style">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/FortAwesome/Font-Awesome@6.4.0/css/all.min.css">
   <link rel="stylesheet" href="./style.css">
   <script type="application/ld+json">
@@ -61,11 +59,11 @@ height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
       </div>
       <div class="header-right">
         <nav class="blog-menu">[##_blog_menu_##]</nav>
-        <div class="theme-switch" id="themeToggle" role="button" aria-label="Toggle theme" tabindex="0">
+        <button type="button" class="theme-switch" id="themeToggle" aria-label="Toggle theme">
           <i class="fa-solid fa-sun theme-switch-icon"></i>
-          <div class="theme-switch-slider"></div>
+          <span class="theme-switch-slider"></span>
           <i class="fa-solid fa-moon theme-switch-icon"></i>
-        </div>
+        </button>
       </div>
     </div>
   </header>

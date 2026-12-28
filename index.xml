@@ -2,7 +2,7 @@
 <skin>
   <information>
     <name>DevLog Dark</name>
-    <version>1.0.0</version>
+    <version>1.3.0</version>
     <description>Developer-themed 3-column Tistory skin with dark/light mode toggle</description>
     <license>All Rights Reserved</license>
   </information>
@@ -32,14 +32,4 @@
       <showValue>1</showValue>
     </tree>
   </default>
-
-  <variables>
-    <variablegroup name="Design">
-      <variable name="primaryBg" label="Primary Background" type="COLOR" default="#1e1e2e"/>
-      <variable name="accentColor" label="Accent Color" type="COLOR" default="#6C5CE7"/>
-      <variable name="fontFamily" label="Font" type="SELECT" default="Pretendard">
-        {"Pretendard":"Pretendard", "IBM Plex Sans KR":"IBM Plex Sans KR", "Noto Sans KR":"Noto Sans KR"}
-      </variable>
-    </variablegroup>
-  </variables>
 </skin>

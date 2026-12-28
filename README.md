@@ -39,9 +39,8 @@
 
 ### SEO / 성능
 - **Schema.org JSON-LD** — WebSite + SearchAction 구조화 데이터
-- **font-display: swap** — Pretendard, Font Awesome FOIT 방지
 - **script defer** + **scroll passive listener** — 초기 로딩 최적화
-- **CDN preload / preconnect** — 폰트·아이콘 리소스 선로딩
+- **CDN preconnect** — 폰트·아이콘 리소스 연결 선처리
 
 ### 기타
 - **치즈 고양이** 마우스 팔로워 (눈동자 추적, 걷기/잠자기 모션)
@@ -152,8 +151,6 @@ preview.gif         # 스킨 미리보기 (112x84)
 preview256.jpg      # 스킨 미리보기 (256x192)
 preview560.jpg      # 스킨 미리보기 (560x420)
 preview1600.jpg     # 스킨 미리보기 (1600x1200)
-preview.html        # 로컬 프리뷰 (글 목록)
-preview-post.html   # 로컬 프리뷰 (본문)
 ```
 
 ## 알려진 사항
@@ -171,6 +168,7 @@ Chrome, Edge, Safari, Firefox 최신 버전
 
 | 버전 | 날짜 | 주요 변경사항 |
 |------|------|-------------|
+| v1.3.0 | 2026-12-28 | 대규모 코드 다이어트 및 UX/안전성 개선 — 레거시 CSS·중복 규칙·미사용 preview HTML/변수 제거, `script.js` ES6+ 현대화, TOC DOM 안전 생성(XSS 방지), 테마 전환 시 방문자 차트 실시간 동기화, 고양이 팔로워 GPU 가속·유휴 rAF 중지·`prefers-reduced-motion` 존중, 코드블록 가로 스크롤 복원, `Escape`/`aria-expanded` 접근성 보강 |
 | v1.2 | 2026-06-19 | 사이드바 모듈 타이틀 주석 위치 수정 (관리자 사이드바에서 모듈명이 '이름 없음'으로 표시되던 문제 해결 — 라벨 주석을 s_sidebar_element 내부 첫 줄로 이동), 미사용 라이트박스 잔재·내부 파일 구조 정리 |
 | v1.1 | 2026-06-04 | 코드 품질 개선(-295줄), TOC 1200px 이하 숨김, 접근성(aria-expanded, 키보드), resize debounce, 이미지 확대 티스토리 기본 뷰어 전환 |
 | v1.1 | 2026-06-03 | 방명록 다크모드 수정, canonical URL 추가, 모바일 이전/다음글 오버플로 수정, 분류 전체보기 → 전체 글 텍스트 변경, 스크롤 버튼 위치 조정, 메뉴바/구독 위치 안내, 프로그레스바 모바일 간격 수정 |
